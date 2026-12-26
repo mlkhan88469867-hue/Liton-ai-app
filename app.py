@@ -11,19 +11,20 @@ st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্য�
 groq_key = st.secrets.get("GROQ_API_KEY", "").strip()
 IMAGE_API = "https://" + "image." + "pollinations.ai/prompt/"
 
-def ask_smart_ai(prompt, system_role="You are Liton AI, an intelligent assistant. Always respond in pure, natural, grammatically correct Bengali (or English if asked). Never mix random foreign words or characters."):
-    url = "https://groq.com"
-    headers = {
-        "Authorization": f"Bearer {groq_key}",
-        "Content-Type": "application/json"
-    }
+def ask_free_ai(prompt, system_role="You are Liton AI. Always reply in pure, natural, grammatically correct Bengali."):
+    url = "https://" + "text." + "pollinations.ai/"
     payload = {
-        "model": "llama-3.3-70b-versatile",
         "messages": [
             {"role": "system", "content": system_role},
             {"role": "user", "content": prompt}
         ],
-        "temperature": 0.6
+        "model": "qwen"
+    }
+    response = requests.post(url, json=payload, timeout=60)
+    response.raise_for_status()
+    return response.text
+
+
     }
     response = requests.post(url, headers=headers, json=payload, timeout=30)
     response.raise_for_status()
