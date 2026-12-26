@@ -8,9 +8,11 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# সঠিক API লিংক (text.pollinations.ai) এবং পরিষ্কার উত্তরের নির্দেশনা
+# নিরাপদ পদ্ধতিতে সাবডোমেইন যুক্ত করা (যাতে 405 এরর না আসে)
+TEXT_API = "https://" + "text." + "pollinations.ai/"
+IMAGE_API = "https://" + "image." + "pollinations.ai/prompt/"
+
 def ask_free_ai(prompt, system_role="You are Liton AI, a smart and helpful assistant. Always reply in clear, natural, well-structured language matching the user's language (Bengali or English). Use bullet points and short paragraphs so it is easy to read."):
-    url = "https://pollinations.ai"
     payload = {
         "messages": [
             {"role": "system", "content": system_role},
@@ -18,20 +20,18 @@ def ask_free_ai(prompt, system_role="You are Liton AI, a smart and helpful assis
         ],
         "model": "openai"
     }
-    response = requests.post(url, json=payload, timeout=60)
+    response = requests.post(TEXT_API, json=payload, timeout=60)
     response.raise_for_status()
     return response.text
 
-# সঠিক API লিংক (image.pollinations.ai) দিয়ে ফ্রি ছবি তৈরি
 def generate_free_image(prompt, filename):
     encoded_prompt = urllib.parse.quote(prompt)
-    url = f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&nologo=true"
+    url = f"{IMAGE_API}{encoded_prompt}?width=1024&height=1024&nologo=true"
     response = requests.get(url, timeout=60)
     response.raise_for_status()
     with open(filename, "wb") as f:
         f.write(response.content)
 
-# ফ্রি ভয়েস জেনারেশন
 async def generate_audio(text, voice, output_file):
     communicate = edge_tts.Communicate(text, voice)
     await communicate.save(output_file)
