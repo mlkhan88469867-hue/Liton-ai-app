@@ -8,8 +8,8 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - পার্সোনাল AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# গুগলের সম্পূর্ণ ও সঠিক অফিশিয়াল API ঠিকানা
-GEMINI_BASE = "https://" + "generativelanguage." + "googleapis.com"
+# গুগলের সম্পূর্ণ ও নির্ভুল অফিশিয়াল API ঠিকানা (/v1beta/models/ সহ)
+GEMINI_BASE = "https://" + "generativelanguage." + "googleapis.com" + "/v1beta/models/"
 
 saved_key = st.secrets.get("GEMINI_API_KEY", "").strip() if "GEMINI_API_KEY" in st.secrets else ""
 user_key = st.text_input("🔑 আপনার Google Gemini API Key দিন (AIzaSy... অথবা AQ...)", value=saved_key, type="password").strip()
