@@ -8,21 +8,24 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# সঠিক সাবডোমেইন দিয়ে ফ্রি AI টেক্সট জেনারেশন
-def ask_free_ai(prompt):
-    url = "https://text.pollinations.ai/"
+# পরিষ্কার ও গোছানো উত্তরের জন্য উন্নত AI ফাংশন
+def ask_free_ai(prompt, system_role="You are Liton AI, a helpful, smart, and polite assistant. Always reply in clear, natural, well-structured language matching the user's language (Bengali or English). Use bullet points and short paragraphs so it is easy to read."):
+    url = "https://pollinations.ai"
     payload = {
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": [
+            {"role": "system", "content": system_role},
+            {"role": "user", "content": prompt}
+        ],
         "model": "openai"
     }
     response = requests.post(url, json=payload, timeout=60)
     response.raise_for_status()
     return response.text
 
-# সঠিক সাবডোমেইন দিয়ে ফ্রি AI ছবি জেনারেশন
+# ফ্রি AI ছবি জেনারেশন
 def generate_free_image(prompt, filename):
     encoded_prompt = urllib.parse.quote(prompt)
-    url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=1024&nologo=true"
+    url = f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&nologo=true"
     response = requests.get(url, timeout=60)
     response.raise_for_status()
     with open(filename, "wb") as f:
@@ -43,7 +46,7 @@ with tab1:
             st.error("দয়া করে আপনার নির্দেশ লিখুন।")
         else:
             try:
-                with st.spinner("AI উত্তর তৈরি করছে..."):
+                with st.spinner("AI সুন্দরভাবে গুছিয়ে উত্তর লিখছে..."):
                     answer = ask_free_ai(user_task)
                     st.markdown(answer)
             except Exception as e:
@@ -59,9 +62,9 @@ with tab2:
         else:
             try:
                 with st.spinner("১/৩: এআই ভিডিওর স্ক্রিপ্ট লিখছে..."):
-                    lang_name = "Bengali" if "bn-BD" in v_lang else "English"
-                    prompt = f"Write a short 3-sentence video script about '{topic}' in {lang_name}. Write ONLY the 3 sentences, each on a new line, without numbering or extra text."
-                    script_text = ask_free_ai(prompt)
+                    lang_name = "natural, clear Bengali" if "bn-BD" in v_lang else "clear English"
+                    prompt = f"Write a meaningful, well-structured 3-sentence video script about '{topic}' in {lang_name}. Write ONLY the 3 sentences, each on a new line, without numbers, symbols, or extra words."
+                    script_text = ask_free_ai(prompt, system_role="You are an expert video scriptwriter. Write clean, meaningful sentences.")
                     sentences = [s.strip() for s in script_text.split("\n") if s.strip()][:3]
                     st.write("**তৈরি হওয়া স্ক্রিপ্ট:**", sentences)
 
