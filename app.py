@@ -1,16 +1,34 @@
 import streamlit as st
-from google import genai
-from huggingface_hub import InferenceClient
+import requests
+import urllib.parse
 import edge_tts
 import asyncio
 from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
-st.title("🚀 Liton AI - আপনার পার্সোনাল AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
+st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-gemini_key = st.secrets.get("GEMINI_API_KEY", "").strip()
-hf_token = st.secrets.get("HF_TOKEN", "").strip()
+# API Key ছাড়াই ফ্রি AI টেক্সট জেনারেশন ফাংশন
+def ask_free_ai(prompt):
+    url = "https://pollinations.ai"
+    payload = {
+        "messages": [{"role": "user", "content": prompt}],
+        "model": "openai"
+    }
+    response = requests.post(url, json=payload, timeout=60)
+    response.raise_for_status()
+    return response.text
 
+# API Key ছাড়াই ফ্রি AI ছবি জেনারেশন ফাংশন
+def generate_free_image(prompt, filename):
+    encoded_prompt = urllib.parse.quote(prompt)
+    url = f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&nologo=true"
+    response = requests.get(url, timeout=60)
+    response.raise_for_status()
+    with open(filename, "wb") as f:
+        f.write(response.content)
+
+# ফ্রি ভয়েস জেনারেশন ফাংশন
 async def generate_audio(text, voice, output_file):
     communicate = edge_tts.Communicate(text, voice)
     await communicate.save(output_file)
@@ -18,47 +36,42 @@ async def generate_audio(text, voice, output_file):
 tab1, tab2, tab3, tab4 = st.tabs(["🤖 সব কাজের AI Agent", "🎬 Text to Video", "🎨 Text to Image", "🎙️ Text to Voice"])
 
 with tab1:
-    st.subheader("আপনার যা প্রয়োজন তা লিখুন")
-    user_task = st.text_area("কাজের নির্দেশ দিন")
+    st.subheader("আপনার যা প্রয়োজন তা লিখুন (কোনো API Key লাগবে না)")
+    user_task = st.text_area("কাজের নির্দেশ দিন (যেমন: ইমেইল লেখা, কোডিং, আইডিয়া বা যেকোনো প্রশ্ন)")
     if st.button("কাজটি করুন", key="btn_agent"):
-        if not gemini_key:
-            st.error("Streamlit Secrets-এ GEMINI_API_KEY পাওয়া যায়নি!")
-        elif not user_task:
+        if not user_task:
             st.error("দয়া করে আপনার নির্দেশ লিখুন।")
         else:
             try:
-                with st.spinner("AI কাজ করছে..."):
-                    client = genai.Client(api_key=gemini_key)
-                    res = client.models.generate_content(model="gemini-2.0-flash", contents=user_task)
-                    st.markdown(res.text)
+                with st.spinner("AI আপনার কাজটি করছে..."):
+                    answer = ask_free_ai(user_task)
+                    st.markdown(answer)
             except Exception as e:
-                st.error(f"আসল সমস্যা: {e}")
+                st.error(f"সাময়িক সমস্যা হয়েছে, আবার চেষ্টা করুন: {e}")
 
 with tab2:
     st.subheader("টেক্সট থেকে অটোমেটিক ভিডিও তৈরি")
     topic = st.text_input("ভিডিওর বিষয় লিখুন", placeholder="যেমন: সফল হওয়ার ৩টি উপায়")
     v_lang = st.selectbox("ভাষা বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"])
     if st.button("ভিডিও বানান", key="btn_vid"):
-        if not gemini_key or not hf_token:
-            st.error("Streamlit Secrets-এ API Key দুটি পাওয়া যায়নি!")
-        elif not topic:
+        if not topic:
             st.error("ভিডিওর বিষয় লিখুন!")
         else:
             try:
-                with st.spinner("স্ক্রিপ্ট, ছবি ও ভয়েস দিয়ে ভিডিও তৈরি হচ্ছে..."):
-                    client = genai.Client(api_key=gemini_key)
-                    prompt = f"Write a short 3-sentence video script about '{topic}' in {'Bengali' if 'bn-BD' in v_lang else 'English'}. Separate each sentence with a newline."
-                    response = client.models.generate_content(model="gemini-2.0-flash", contents=prompt)
-                    sentences = [s.strip() for s in response.text.split("\n") if s.strip()][:3]
-                    
-                    hf_client = InferenceClient("black-forest-labs/FLUX.1-schnell", token=hf_token)
+                with st.spinner("১/৩: এআই ভিডিওর স্ক্রিপ্ট লিখছে..."):
+                    lang_name = "Bengali" if "bn-BD" in v_lang else "English"
+                    prompt = f"Write a short 3-sentence video script about '{topic}' in {lang_name}. Write ONLY the 3 sentences, each on a new line, without numbering or extra text."
+                    script_text = ask_free_ai(prompt)
+                    sentences = [s.strip() for s in script_text.split("\n") if s.strip()][:3]
+                    st.write("**তৈরি হওয়া স্ক্রিপ্ট:**", sentences)
+
+                with st.spinner("২/৩: ছবি ও ভয়েস তৈরি হচ্ছে..."):
                     voice_code = v_lang.split(" ")[0]
                     clips = []
 
                     for i, sentence in enumerate(sentences):
-                        img = hf_client.text_to_image(f"Cinematic digital art for: {topic}, scene {i+1}")
-                        img_path = f"scene_{i}.png"
-                        img.save(img_path)
+                        img_path = f"scene_{i}.jpg"
+                        generate_free_image(f"Cinematic high quality digital art about {topic}, scene {i+1}", img_path)
 
                         audio_path = f"voice_{i}.mp3"
                         asyncio.run(generate_audio(sentence, voice_code, audio_path))
@@ -67,6 +80,7 @@ with tab2:
                         i_clip = ImageClip(img_path).set_duration(a_clip.duration).set_audio(a_clip)
                         clips.append(i_clip)
 
+                with st.spinner("৩/৩: ভিডিও রেন্ডার হচ্ছে..."):
                     final_video = concatenate_videoclips(clips, method="compose")
                     final_video.write_videofile("liton_video.mp4", fps=24, codec="libx264", audio_codec="aac")
                     st.success("ভিডিও তৈরি সম্পন্ন!")
@@ -74,27 +88,23 @@ with tab2:
                     with open("liton_video.mp4", "rb") as f:
                         st.download_button("ভিডিও ডাউনলোড করুন", f, file_name="liton_ai_video.mp4")
             except Exception as e:
-                st.error(f"আসল সমস্যা: {e}")
+                st.error(f"ভিডিও তৈরিতে সমস্যা হয়েছে: {e}")
 
 with tab3:
     st.subheader("টেক্সট থেকে ছবি তৈরি")
     img_prompt = st.text_input("কী ধরনের ছবি চান ইংরেজিতে লিখুন", placeholder="A futuristic flying car, 4k realistic")
     if st.button("ছবি তৈরি করুন", key="btn_img"):
-        if not hf_token:
-            st.error("Streamlit Secrets-এ HF_TOKEN পাওয়া যায়নি!")
-        elif not img_prompt:
+        if not img_prompt:
             st.error("ছবির বর্ণনা দিন।")
         else:
             try:
                 with st.spinner("ছবি আঁকা হচ্ছে..."):
-                    hf_client = InferenceClient("black-forest-labs/FLUX.1-schnell", token=hf_token)
-                    image = hf_client.text_to_image(img_prompt)
-                    image.save("generated.png")
-                    st.image("generated.png", caption=img_prompt)
-                    with open("generated.png", "rb") as f:
-                        st.download_button("ছবি ডাউনলোড করুন", f, file_name="liton_ai_image.png")
+                    generate_free_image(img_prompt, "generated.jpg")
+                    st.image("generated.jpg", caption=img_prompt)
+                    with open("generated.jpg", "rb") as f:
+                        st.download_button("ছবি ডাউনলোড করুন", f, file_name="liton_ai_image.jpg")
             except Exception as e:
-                st.error(f"আসল সমস্যা: {e}")
+                st.error(f"ছবি তৈরিতে সমস্যা হয়েছে: {e}")
 
 with tab4:
     st.subheader("লেখা থেকে ভয়েস তৈরি")
@@ -111,4 +121,4 @@ with tab4:
                     with open("speech.mp3", "rb") as f:
                         st.download_button("অডিও ডাউনলোড করুন", f, file_name="liton_ai_voice.mp3")
             except Exception as e:
-                st.error(f"আসল সমস্যা: {e}")
+                st.error(f"অডিও তৈরিতে সমস্যা হয়েছে: {e}")
