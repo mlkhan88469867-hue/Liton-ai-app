@@ -8,21 +8,26 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# নিরাপদ পদ্ধতিতে সাবডোমেইন যুক্ত করা (যাতে 405 এরর না আসে)
-TEXT_API = "https://" + "text." + "pollinations.ai/"
+groq_key = st.secrets.get("GROQ_API_KEY", "").strip()
 IMAGE_API = "https://" + "image." + "pollinations.ai/prompt/"
 
-def ask_free_ai(prompt, system_role="You are Liton AI, a smart and helpful assistant. Always reply in clear, natural, well-structured language matching the user's language (Bengali or English). Use bullet points and short paragraphs so it is easy to read."):
+def ask_smart_ai(prompt, system_role="You are Liton AI, an intelligent assistant. Always respond in pure, natural, grammatically correct Bengali (or English if asked). Never mix random foreign words or characters."):
+    url = "https://groq.com"
+    headers = {
+        "Authorization": f"Bearer {groq_key}",
+        "Content-Type": "application/json"
+    }
     payload = {
+        "model": "llama-3.3-70b-versatile",
         "messages": [
             {"role": "system", "content": system_role},
             {"role": "user", "content": prompt}
         ],
-        "model": "openai"
+        "temperature": 0.6
     }
-    response = requests.post(TEXT_API, json=payload, timeout=60)
+    response = requests.post(url, headers=headers, json=payload, timeout=30)
     response.raise_for_status()
-    return response.text
+    return response.json()["choices"][0]["message"]["content"]
 
 def generate_free_image(prompt, filename):
     encoded_prompt = urllib.parse.quote(prompt)
@@ -40,31 +45,32 @@ tab1, tab2, tab3, tab4 = st.tabs(["🤖 সব কাজের AI Agent", "🎬 
 
 with tab1:
     st.subheader("আপনার যা প্রয়োজন তা লিখুন")
-    user_task = st.text_area("কাজের নির্দেশ দিন (যেমন: ইমেইল লেখা, কোডিং, আইডিয়া বা যেকোনো প্রশ্ন)")
+    user_task = st.text_area("কাজের নির্দেশ দিন")
     if st.button("কাজটি করুন", key="btn_agent"):
-        if not user_task:
+        if not groq_key:
+            st.error("Streamlit Secrets-এ GROQ_API_KEY বসান!")
+        elif not user_task:
             st.error("দয়া করে আপনার নির্দেশ লিখুন।")
         else:
             try:
-                with st.spinner("AI সুন্দরভাবে গুছিয়ে উত্তর লিখছে..."):
-                    answer = ask_free_ai(user_task)
-                    st.markdown(answer)
+                with st.spinner("Liton AI উত্তর লিখছে..."):
+                    st.markdown(ask_smart_ai(user_task))
             except Exception as e:
-                st.error(f"সাময়িক সমস্যা হয়েছে, আবার চেষ্টা করুন: {e}")
+                st.error(f"সমস্যা হয়েছে: {e}")
 
 with tab2:
     st.subheader("টেক্সট থেকে অটোমেটিক ভিডিও তৈরি")
     topic = st.text_input("ভিডিওর বিষয় লিখুন", placeholder="যেমন: সফল হওয়ার ৩টি উপায়")
     v_lang = st.selectbox("ভাষা বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"])
     if st.button("ভিডিও বানান", key="btn_vid"):
-        if not topic:
-            st.error("ভিডিওর বিষয় লিখুন!")
+        if not groq_key or not topic:
+            st.error("GROQ_API_KEY এবং ভিডিওর বিষয় দিন!")
         else:
             try:
-                with st.spinner("১/৩: এআই ভিডিওর স্ক্রিপ্ট লিখছে..."):
-                    lang_name = "natural, clear Bengali" if "bn-BD" in v_lang else "clear English"
-                    prompt = f"Write a meaningful, well-structured 3-sentence video script about '{topic}' in {lang_name}. Write ONLY the 3 sentences, each on a new line, without numbers, symbols, or extra words."
-                    script_text = ask_free_ai(prompt, system_role="You are an expert video scriptwriter. Write clean, meaningful sentences.")
+                with st.spinner("১/৩: স্ক্রিপ্ট তৈরি হচ্ছে..."):
+                    lang_name = "pure, natural Bengali" if "bn-BD" in v_lang else "clear English"
+                    prompt = f"Write a meaningful 3-sentence video script about '{topic}' in {lang_name}. Write ONLY the 3 sentences, each on a new line, without numbers or extra words."
+                    script_text = ask_smart_ai(prompt, system_role="You are a professional Bengali and English video scriptwriter.")
                     sentences = [s.strip() for s in script_text.split("\n") if s.strip()][:3]
                     st.write("**তৈরি হওয়া স্ক্রিপ্ট:**", sentences)
 
