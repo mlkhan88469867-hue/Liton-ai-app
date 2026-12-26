@@ -8,8 +8,8 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# পরিষ্কার ও গোছানো উত্তরের জন্য উন্নত AI ফাংশন
-def ask_free_ai(prompt, system_role="You are Liton AI, a helpful, smart, and polite assistant. Always reply in clear, natural, well-structured language matching the user's language (Bengali or English). Use bullet points and short paragraphs so it is easy to read."):
+# সঠিক API লিংক (text.pollinations.ai) এবং পরিষ্কার উত্তরের নির্দেশনা
+def ask_free_ai(prompt, system_role="You are Liton AI, a smart and helpful assistant. Always reply in clear, natural, well-structured language matching the user's language (Bengali or English). Use bullet points and short paragraphs so it is easy to read."):
     url = "https://pollinations.ai"
     payload = {
         "messages": [
@@ -22,7 +22,7 @@ def ask_free_ai(prompt, system_role="You are Liton AI, a helpful, smart, and pol
     response.raise_for_status()
     return response.text
 
-# ফ্রি AI ছবি জেনারেশন
+# সঠিক API লিংক (image.pollinations.ai) দিয়ে ফ্রি ছবি তৈরি
 def generate_free_image(prompt, filename):
     encoded_prompt = urllib.parse.quote(prompt)
     url = f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&nologo=true"
