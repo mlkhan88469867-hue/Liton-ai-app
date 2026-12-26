@@ -1,75 +1,102 @@
 import streamlit as st
-from google import genai
+import requests
 import edge_tts
 import asyncio
-from PIL import Image, ImageDraw, ImageFont
+import os
+from PIL import Image, ImageDraw
 from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
-import textwrap
 
-st.set_page_config(page_title="Liton AI", page_icon="🚀", layout="wide")
-st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
+st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
+st.title("🚀 Liton AI - পার্সোনাল AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# সরাসরি স্ক্রিনেই API Key দেওয়ার সহজ বক্স (Secrets-এর ঝামেলা নেই)
-api_key = st.text_input("🔑 আপনার Google Gemini API Key দিন (AIzaSy...)", type="password")
+# নিরাপদ API Base URL (যাতে কোনো ফিল্টার লিংক নষ্ট করতে না পারে)
+GEMINI_BASE = "https://" + "googleapis.com" + "/v1beta/models/"
+
+# সরাসরি স্ক্রিনে API Key ইনপুট (অথবা Streamlit Secrets থেকে অটো-লোড)
+saved_key = st.secrets.get("GEMINI_API_KEY", "").strip() if "GEMINI_API_KEY" in st.secrets else ""
+user_key = st.text_input("🔑 আপনার Google Gemini API Key দিন (AIzaSy... অথবা AQ...)", value=saved_key, type="password").strip()
+
+def ask_gemini(prompt):
+    if not user_key:
+        raise Exception("উপরে আপনার Google API Key টি পেস্ট করুন!")
+    
+    # পরপর দুটি স্থিতিশীল মডেল চেষ্টা করবে যাতে কখনোই ফেল না করে
+    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    last_error = ""
+    
+    for model_name in models:
+        url = f"{GEMINI_BASE}{model_name}:generateContent?key={user_key}"
+        headers = {"Content-Type": "application/json"}
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}]
+        }
+        try:
+            res = requests.post(url, headers=headers, json=payload, timeout=45)
+            if res.status_code == 200:
+                data = res.json()
+                return data["candidates"][0]["content"]["parts"][0]["text"]
+            else:
+                err_msg = res.json().get("error", {}).get("message", res.text)
+                last_error = f"Google Error ({res.status_code}): {err_msg}"
+        except Exception as e:
+            last_error = str(e)
+            
+    raise Exception(last_error)
 
 async def generate_audio(text, voice, output_file):
     communicate = edge_tts.Communicate(text, voice)
     await communicate.save(output_file)
 
-# অফলাইন-প্রুফ স্লাইড ইমেজ তৈরি (কখনোই 402 বা 405 এরর দেবে না)
-def create_slide_image(text, scene_num, filename):
-    colors = [(20, 33, 61), (38, 70, 83), (42, 157, 143)]
-    img = Image.new("RGB", (1280, 720), color=colors[scene_num % 3])
+def create_video_slide(scene_num, filename):
+    colors = [(15, 23, 42), (30, 58, 138), (17, 94, 89), (88, 28, 135)]
+    img = Image.new("RGB", (1280, 720), color=colors[scene_num % len(colors)])
     draw = ImageDraw.Draw(img)
-    wrapped_text = textwrap.fill(f"Scene {scene_num + 1}", width=30)
-    draw.text((540, 320), wrapped_text, fill=(255, 255, 255))
+    # সুন্দর বর্ডার ও সিন নম্বর
+    draw.rectangle([40, 40, 1240, 680], outline=(255, 255, 255), width=4)
+    draw.text((550, 340), f"LITON AI  |  SCENE {scene_num + 1}", fill=(255, 255, 255))
     img.save(filename)
 
-tab1, tab2, tab3 = st.tabs(["🤖 সব কাজের AI Agent", "🎬 Text to Video", "🎙️ Text to Voice"])
+tab1, tab2, tab3 = st.tabs(["🤖 সব কাজের AI Agent", "🎬 Text to Video", "🎙️ Text to Voice (ফ্রি)"])
 
+# ট্যাব ১: সব কাজের AI Agent
 with tab1:
-    st.subheader("যেকোনো প্রশ্ন করুন বা লেখা তৈরি করুন")
-    user_task = st.text_area("আপনার নির্দেশ লিখুন (বাংলা বা ইংরেজি)")
-    if st.button("উত্তর দিন", key="btn_agent"):
-        if not api_key:
-            st.error("উপরে আপনার Google Gemini API Key টি পেস্ট করুন!")
-        elif not user_task:
-            st.error("কিছু লিখুন!")
+    st.subheader("আপনার যা প্রয়োজন তা লিখুন (বাংলা বা ইংরেজি)")
+    user_task = st.text_area("কাজের নির্দেশ দিন (যেমন: ইমেইল লেখা, কোডিং, সাধারণ জ্ঞান বা যেকোনো প্রশ্ন)", height=120)
+    if st.button("কাজটি করুন", key="btn_agent"):
+        if not user_task:
+            st.error("দয়া করে আপনার প্রশ্ন বা নির্দেশ লিখুন!")
         else:
             try:
-                with st.spinner("Liton AI লিখছে..."):
-                    client = genai.Client(api_key=api_key.strip())
-                    res = client.models.generate_content(
-                        model="gemini-2.5-flash",
-                        contents=f"Reply in pure, natural, well-structured Bengali (or English if asked): {user_task}"
-                    )
-                    st.markdown(res.text)
+                with st.spinner("Liton AI কাজ করছে..."):
+                    full_prompt = f"You are Liton AI, a smart and polite assistant. Answer in clear, natural, well-structured Bengali (or English if the user asks in English). User request: {user_task}"
+                    answer = ask_gemini(full_prompt)
+                    st.markdown(answer)
             except Exception as e:
-                st.error(f"সমস্যা হয়েছে: {e}")
+                st.error(str(e))
 
+# ট্যাব ২: Text to Video
 with tab2:
-    st.subheader("টেক্সট থেকে ভয়েস ও স্লাইড ভিডিও তৈরি")
+    st.subheader("টেক্সট থেকে অটোমেটিক স্ক্রিপ্ট ও ভয়েস ভিডিও তৈরি")
     topic = st.text_input("ভিডিওর বিষয় লিখুন", placeholder="যেমন: সফল হওয়ার ৩টি উপায়")
-    v_lang = st.selectbox("ভাষা বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"])
+    v_lang = st.selectbox("ভয়েস ভাষা বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"])
     if st.button("ভিডিও তৈরি করুন", key="btn_vid"):
-        if not api_key or not topic:
-            st.error("উপরে API Key এবং ভিডিওর বিষয় দিন!")
+        if not topic:
+            st.error("ভিডিওর বিষয় লিখুন!")
         else:
             try:
-                with st.spinner("১/৩: স্ক্রিপ্ট লেখা হচ্ছে..."):
-                    client = genai.Client(api_key=api_key.strip())
-                    lang = "pure Bengali" if "bn-BD" in v_lang else "English"
-                    prompt = f"Write a meaningful 3-sentence video script about '{topic}' in {lang}. Write ONLY 3 sentences, one per line, no numbers."
-                    res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
-                    sentences = [s.strip() for s in res.text.split("\n") if s.strip()][:3]
-                    st.write("**স্ক্রিপ্ট:**", sentences)
+                with st.spinner("১/৩: ভিডিওর স্ক্রিপ্ট লেখা হচ্ছে..."):
+                    lang_instruction = "pure, natural Bengali" if "bn-BD" in v_lang else "clear English"
+                    script_prompt = f"Write a meaningful, engaging 3-sentence video script about '{topic}' in {lang_instruction}. Write ONLY the 3 sentences, each on a new line, without any numbers, bullet points, or extra text."
+                    raw_script = ask_gemini(script_prompt)
+                    sentences = [s.strip() for s in raw_script.split("\n") if s.strip()][:3]
+                    st.info("**তৈরি হওয়া স্ক্রিপ্ট:**\n\n" + "\n\n".join(sentences))
 
-                with st.spinner("২/৩: ভয়েস ও ভিডিও ক্লিপ তৈরি হচ্ছে..."):
+                with st.spinner("২/৩: ভয়েসওভার ও স্লাইড তৈরি হচ্ছে..."):
                     voice_code = v_lang.split(" ")[0]
                     clips = []
                     for i, sentence in enumerate(sentences):
                         img_path = f"slide_{i}.png"
-                        create_slide_image(sentence, i, img_path)
+                        create_video_slide(i, img_path)
 
                         audio_path = f"voice_{i}.mp3"
                         asyncio.run(generate_audio(sentence, voice_code, audio_path))
@@ -78,23 +105,26 @@ with tab2:
                         i_clip = ImageClip(img_path).set_duration(a_clip.duration).set_audio(a_clip)
                         clips.append(i_clip)
 
-                with st.spinner("৩/৩: ভিডিও রেন্ডার হচ্ছে..."):
+                with st.spinner("৩/৩: সম্পূর্ণ ভিডিও রেন্ডার হচ্ছে..."):
                     final_video = concatenate_videoclips(clips, method="compose")
-                    final_video.write_videofile("liton_video.mp4", fps=24, codec="libx264", audio_codec="aac")
-                    st.success("ভিডিও তৈরি সম্পন্ন!")
-                    st.video("liton_video.mp4")
-                    with open("liton_video.mp4", "rb") as f:
+                    output_filename = "liton_ai_video.mp4"
+                    final_video.write_videofile(output_filename, fps=24, codec="libx264", audio_codec="aac")
+                    
+                    st.success("আপনার ভিডিও তৈরি সম্পন্ন হয়েছে!")
+                    st.video(output_filename)
+                    with open(output_filename, "rb") as f:
                         st.download_button("ভিডিও ডাউনলোড করুন", f, file_name="liton_ai_video.mp4")
             except Exception as e:
-                st.error(f"সমস্যা হয়েছে: {e}")
+                st.error(str(e))
 
+# ট্যাব ৩: Text to Voice (সম্পূর্ণ API Key ছাড়াই চলে)
 with tab3:
-    st.subheader("লেখা থেকে ভয়েস তৈরি (API Key ছাড়াই চলবে)")
-    tts_text = st.text_area("যে লেখাটি অডিও করতে চান তা লিখুন")
-    tts_voice = st.selectbox("কণ্ঠ বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"])
+    st.subheader("যেকোনো লেখা থেকে মানুষের কণ্ঠে অডিও তৈরি (API Key ছাড়াই চলবে)")
+    tts_text = st.text_area("যে লেখাটি অডিও করতে চান তা লিখুন", height=120)
+    tts_voice = st.selectbox("কণ্ঠ বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"], key="tts_v")
     if st.button("ভয়েস তৈরি করুন", key="btn_tts"):
         if not tts_text:
-            st.error("কিছু লিখুন!")
+            st.error("দয়া করে কিছু লিখুন!")
         else:
             try:
                 with st.spinner("অডিও তৈরি হচ্ছে..."):
@@ -103,4 +133,4 @@ with tab3:
                     with open("speech.mp3", "rb") as f:
                         st.download_button("অডিও ডাউনলোড করুন", f, file_name="liton_ai_voice.mp3")
             except Exception as e:
-                st.error(f"সমস্যা হয়েছে: {e}")
+                st.error(f"অডিও তৈরিতে সমস্যা হয়েছে: {e}")
