@@ -19,7 +19,7 @@ def ask_gemini(prompt):
         raise Exception("উপরে আপনার Google API Key টি পেস্ট করুন!")
     
     # গুগলের বর্তমান সচল ও সর্বশেষ মডেলসমূহ
-    models = ["gemini-3.8-flash", "gemini-helium"]
+    models = ["gemini-3.8-flash"]
     last_error = ""
     
     for model_name in models:
