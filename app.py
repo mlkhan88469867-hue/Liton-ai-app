@@ -26,10 +26,16 @@ def ask_gemini(prompt):
         url = f"{GEMINI_BASE}{model_name}:generateContent?key={user_key}"
         headers = {"Content-Type": "application/json"}
         payload = {
-            "contents": [{"parts": [{"text": prompt}]}]
+    "contents": [{"parts": [{"text": prompt}]}],
+    "generationConfig": {
+        "thinkingConfig": {
+            "thinkingBudget": 0
         }
+    }
+}
+
         try:
-            res = requests.post(url, headers=headers, json=payload, timeout=45)
+            res = requests.post(url, headers=headers, json=payload, timeout=65)
             if res.status_code == 200 and res.text.strip():
                 data = res.json()
                 return data["candidates"][0]["content"]["parts"][0]["text"]
