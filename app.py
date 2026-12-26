@@ -8,9 +8,9 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - ফ্রি অল-ইন-ওয়ান AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# API Key ছাড়াই ফ্রি AI টেক্সট জেনারেশন ফাংশন
+# সঠিক সাবডোমেইন দিয়ে ফ্রি AI টেক্সট জেনারেশন
 def ask_free_ai(prompt):
-    url = "https://pollinations.ai"
+    url = "https://text.pollinations.ai/"
     payload = {
         "messages": [{"role": "user", "content": prompt}],
         "model": "openai"
@@ -19,16 +19,16 @@ def ask_free_ai(prompt):
     response.raise_for_status()
     return response.text
 
-# API Key ছাড়াই ফ্রি AI ছবি জেনারেশন ফাংশন
+# সঠিক সাবডোমেইন দিয়ে ফ্রি AI ছবি জেনারেশন
 def generate_free_image(prompt, filename):
     encoded_prompt = urllib.parse.quote(prompt)
-    url = f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&nologo=true"
+    url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=1024&nologo=true"
     response = requests.get(url, timeout=60)
     response.raise_for_status()
     with open(filename, "wb") as f:
         f.write(response.content)
 
-# ফ্রি ভয়েস জেনারেশন ফাংশন
+# ফ্রি ভয়েস জেনারেশন
 async def generate_audio(text, voice, output_file):
     communicate = edge_tts.Communicate(text, voice)
     await communicate.save(output_file)
@@ -36,14 +36,14 @@ async def generate_audio(text, voice, output_file):
 tab1, tab2, tab3, tab4 = st.tabs(["🤖 সব কাজের AI Agent", "🎬 Text to Video", "🎨 Text to Image", "🎙️ Text to Voice"])
 
 with tab1:
-    st.subheader("আপনার যা প্রয়োজন তা লিখুন (কোনো API Key লাগবে না)")
+    st.subheader("আপনার যা প্রয়োজন তা লিখুন")
     user_task = st.text_area("কাজের নির্দেশ দিন (যেমন: ইমেইল লেখা, কোডিং, আইডিয়া বা যেকোনো প্রশ্ন)")
     if st.button("কাজটি করুন", key="btn_agent"):
         if not user_task:
             st.error("দয়া করে আপনার নির্দেশ লিখুন।")
         else:
             try:
-                with st.spinner("AI আপনার কাজটি করছে..."):
+                with st.spinner("AI উত্তর তৈরি করছে..."):
                     answer = ask_free_ai(user_task)
                     st.markdown(answer)
             except Exception as e:
