@@ -8,8 +8,9 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - আপনার পার্সোনাল AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-gemini_key = st.sidebar.text_input("Google Gemini API Key", type="password")
-hf_token = st.sidebar.text_input("Hugging Face Token", type="password")
+# Streamlit Secrets থেকে অটোমেটিক API Key নেওয়া
+gemini_key = st.secrets.get("GEMINI_API_KEY", "")
+hf_token = st.secrets.get("HF_TOKEN", "")
 
 async def generate_audio(text, voice, output_file):
     communicate = edge_tts.Communicate(text, voice)
@@ -21,8 +22,10 @@ with tab1:
     st.subheader("আপনার যা প্রয়োজন তা লিখুন")
     user_task = st.text_area("কাজের নির্দেশ দিন (যেমন: ইমেইল লেখা, কোডিং, আইডিয়া বা যেকোনো প্রশ্ন)")
     if st.button("কাজটি করুন", key="btn_agent"):
-        if not gemini_key or not user_task:
-            st.error("দয়া করে বাম পাশের সাইডবারে (>) Gemini API Key এবং নিচে আপনার নির্দেশ দিন।")
+        if not gemini_key:
+            st.error("Streamlit Secrets-এ GEMINI_API_KEY সেট করা নেই!")
+        elif not user_task:
+            st.error("দয়া করে আপনার নির্দেশ লিখুন।")
         else:
             with st.spinner("AI কাজ করছে..."):
                 client = genai.Client(api_key=gemini_key)
@@ -34,8 +37,10 @@ with tab2:
     topic = st.text_input("ভিডিওর বিষয় লিখুন", placeholder="যেমন: সফল হওয়ার ৩টি উপায়")
     v_lang = st.selectbox("ভাষা বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"])
     if st.button("ভিডিও বানান", key="btn_vid"):
-        if not gemini_key or not hf_token or not topic:
-            st.error("সবগুলো ঘর এবং দুটি API Key পূরণ করুন!")
+        if not gemini_key or not hf_token:
+            st.error("Streamlit Secrets-এ API Key দুটি সেট করা নেই!")
+        elif not topic:
+            st.error("ভিডিওর বিষয় লিখুন!")
         else:
             with st.spinner("স্ক্রিপ্ট, ছবি ও ভয়েস দিয়ে ভিডিও তৈরি হচ্ছে..."):
                 client = genai.Client(api_key=gemini_key)
@@ -70,8 +75,10 @@ with tab3:
     st.subheader("টেক্সট থেকে ছবি তৈরি")
     img_prompt = st.text_input("কী ধরনের ছবি চান ইংরেজিতে লিখুন", placeholder="A futuristic flying car, 4k realistic")
     if st.button("ছবি তৈরি করুন", key="btn_img"):
-        if not hf_token or not img_prompt:
-            st.error("সাইডবারে Hugging Face Token এবং নিচে ছবির বর্ণনা দিন।")
+        if not hf_token:
+            st.error("Streamlit Secrets-এ HF_TOKEN সেট করা নেই!")
+        elif not img_prompt:
+            st.error("ছবির বর্ণনা দিন।")
         else:
             with st.spinner("ছবি আঁকা হচ্ছে..."):
                 hf_client = InferenceClient("black-forest-labs/FLUX.1-schnell", token=hf_token)
