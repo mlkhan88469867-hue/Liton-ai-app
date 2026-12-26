@@ -15,30 +15,37 @@ saved_key = st.secrets.get("GEMINI_API_KEY", "").strip() if "GEMINI_API_KEY" in 
 user_key = st.text_input("🔑 আপনার Google Gemini API Key দিন", value=saved_key, type="password").strip()
 
 # ১ সেকেন্ডে উত্তর শুরু করার জন্য স্ট্রিমিং ফাংশন
-def stream_gemini(prompt):
+def def stream_gemini(prompt):
     if not user_key:
         raise Exception("উপরে আপনার Google API Key টি পেস্ট করুন!")
     
-    url = f"{GEMINI_BASE}gemini-3.8-flash:streamGenerateContent?alt=sse&key={user_key}"
+    # একটি মডেল ব্যস্ত (503) থাকলে অটোমেটিক পরের মডেলে চলে যাবে
+    models = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-helium"]
     headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"thinkingConfig": {"thinkingBudget": 0}}
     }
     
-    with requests.post(url, headers=headers, json=payload, stream=True, timeout=60) as res:
-        if res.status_code != 200:
-            raise Exception(f"Google Error ({res.status_code}): {res.text[:200]}")
-        for line in res.iter_lines():
-            if line:
-                decoded = line.decode("utf-8")
-                if decoded.startswith("data: "):
-                    try:
-                        chunk = json.loads(decoded[6:])
-                        text = chunk["candidates"][0]["content"]["parts"][0]["text"]
-                        yield text
-                    except Exception:
-                        continue
+    last_err = ""
+    for m in models:
+        url = f"{GEMINI_BASE}{m}:streamGenerateContent?alt=sse&key={user_key}"
+        res = requests.post(url, headers=headers, json=payload, stream=True, timeout=60)
+        if res.status_code == 200:
+            for line in res.iter_lines():
+                if line:
+                    decoded = line.decode("utf-8")
+                    if decoded.startswith("data: "):
+                        try:
+                            chunk = json.loads(decoded[6:])
+                            yield chunk["candidates"][0]["content"]["parts"][0]["text"]
+                        except Exception:
+                            continue
+            return
+        else:
+            last_err = f"Google Error ({res.status_code}): {res.text[:200]}"
+    raise Exception(last_err)
+
 
 # ভিডিওর স্ক্রিপ্টের জন্য দ্রুতগতির ফাংশন
 def ask_gemini_fast(prompt):
