@@ -6,20 +6,18 @@ import asyncio
 from PIL import Image, ImageDraw
 from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 
-st.set_page_config(page_title="Liton AI - Super Fast", page_icon="🚀", layout="wide")
-st.title("🚀 Liton AI - সুপার ফাস্ট AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
+st.set_page_config(page_title="Liton AI", page_icon="🚀", layout="wide")
+st.title("🚀 Liton AI - পার্সোনাল AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
 GEMINI_BASE = "https://" + "generativelanguage." + "googleapis.com" + "/v1beta/models/"
 
 saved_key = st.secrets.get("GEMINI_API_KEY", "").strip() if "GEMINI_API_KEY" in st.secrets else ""
 user_key = st.text_input("🔑 আপনার Google Gemini API Key দিন", value=saved_key, type="password").strip()
 
-# ১ সেকেন্ডে উত্তর শুরু করার জন্য স্ট্রিমিং ফাংশন
-def def stream_gemini(prompt):
+def ask_gemini(prompt):
     if not user_key:
         raise Exception("উপরে আপনার Google API Key টি পেস্ট করুন!")
     
-    # একটি মডেল ব্যস্ত (503) থাকলে অটোমেটিক পরের মডেলে চলে যাবে
     models = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-helium"]
     headers = {"Content-Type": "application/json"}
     payload = {
@@ -29,30 +27,18 @@ def def stream_gemini(prompt):
     
     last_err = ""
     for m in models:
-        url = f"{GEMINI_BASE}{m}:streamGenerateContent?alt=sse&key={user_key}"
-        res = requests.post(url, headers=headers, json=payload, stream=True, timeout=60)
-        if res.status_code == 200:
-            for line in res.iter_lines():
-                if line:
-                    decoded = line.decode("utf-8")
-                    if decoded.startswith("data: "):
-                        try:
-                            chunk = json.loads(decoded[6:])
-                            yield chunk["candidates"][0]["content"]["parts"][0]["text"]
-                        except Exception:
-                            continue
-            return
-        else:
-            last_err = f"Google Error ({res.status_code}): {res.text[:200]}"
+        url = f"{GEMINI_BASE}{m}:generateContent?key={user_key}"
+        try:
+            res = requests.post(url, headers=headers, json=payload, timeout=60)
+            if res.status_code == 200 and res.text.strip():
+                data = res.json()
+                return data["candidates"][0]["content"]["parts"][0]["text"]
+            else:
+                last_err = f"Google Error ({res.status_code}): {res.text[:200]}"
+        except Exception as e:
+            last_err = str(e)
+            
     raise Exception(last_err)
-
-
-# ভিডিওর স্ক্রিপ্টের জন্য দ্রুতগতির ফাংশন
-def ask_gemini_fast(prompt):
-    full_text = ""
-    for chunk in stream_gemini(prompt):
-        full_text += chunk
-    return full_text
 
 async def generate_audio(text, voice, output_file):
     communicate = edge_tts.Communicate(text, voice)
@@ -76,8 +62,9 @@ with tab1:
             st.error("দয়া করে কিছু লিখুন!")
         else:
             try:
-                full_prompt = f"Answer clearly and concisely in natural Bengali (or English if asked): {user_task}"
-                st.write_stream(stream_gemini(full_prompt))
+                with st.spinner("Liton AI লিখছে..."):
+                    full_prompt = f"Answer clearly and naturally in Bengali (or English if asked): {user_task}"
+                    st.markdown(ask_gemini(full_prompt))
             except Exception as e:
                 st.error(str(e))
 
@@ -93,7 +80,7 @@ with tab2:
                 with st.spinner("১/৩: স্ক্রিপ্ট লেখা হচ্ছে..."):
                     lang_instruction = "pure Bengali" if "bn-BD" in v_lang else "English"
                     script_prompt = f"Write a short 3-sentence video script about '{topic}' in {lang_instruction}. Write ONLY 3 sentences, one per line, no numbers."
-                    raw_script = ask_gemini_fast(script_prompt)
+                    raw_script = ask_gemini(script_prompt)
                     sentences = [s.strip() for s in raw_script.split("\n") if s.strip()][:3]
                     st.info("**তৈরি হওয়া স্ক্রিপ্ট:**\n\n" + "\n\n".join(sentences))
 
