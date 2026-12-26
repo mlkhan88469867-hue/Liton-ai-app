@@ -8,17 +8,18 @@ from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - পার্সোনাল AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# গুগলের সম্পূর্ণ ও নির্ভুল অফিশিয়াল API ঠিকানা (/v1beta/models/ সহ)
+# গুগলের সম্পূর্ণ ও নির্ভুল অফিশিয়াল API ঠিকানা
 GEMINI_BASE = "https://" + "generativelanguage." + "googleapis.com" + "/v1beta/models/"
 
 saved_key = st.secrets.get("GEMINI_API_KEY", "").strip() if "GEMINI_API_KEY" in st.secrets else ""
-user_key = st.text_input("🔑 আপনার Google Gemini API Key দিন (AIzaSy... অথবা AQ...)", value=saved_key, type="password").strip()
+user_key = st.text_input("🔑 আপনার Google Gemini API Key দিন (AQ... অথবা AIzaSy...)", value=saved_key, type="password").strip()
 
 def ask_gemini(prompt):
     if not user_key:
         raise Exception("উপরে আপনার Google API Key টি পেস্ট করুন!")
     
-    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    # গুগলের বর্তমান সচল ও সর্বশেষ মডেলসমূহ
+    models = ["gemini-3.8-flash", "gemini-helium"]
     last_error = ""
     
     for model_name in models:
@@ -39,7 +40,7 @@ def ask_gemini(prompt):
                     except Exception:
                         err_msg = res.text[:200]
                 else:
-                    err_msg = "সার্ভার থেকে খালি রেসপন্স এসেছে (Empty Response)"
+                    err_msg = "সার্ভার থেকে খালি রেসপন্স এসেছে"
                 last_error = f"Google Error ({res.status_code}): {err_msg}"
         except Exception as e:
             last_error = str(e)
