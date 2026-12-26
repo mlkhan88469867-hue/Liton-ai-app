@@ -17,7 +17,8 @@ def ask_gemini(prompt):
     if not user_key:
         raise Exception("উপরে আপনার Google API Key টি পেস্ট করুন!")
     
-    models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+
     headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [{"parts": [{"text": prompt}]}]
