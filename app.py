@@ -2,17 +2,15 @@ import streamlit as st
 import requests
 import edge_tts
 import asyncio
-import os
 from PIL import Image, ImageDraw
 from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 
 st.set_page_config(page_title="Liton AI - All-in-One", page_icon="🚀", layout="wide")
 st.title("🚀 Liton AI - পার্সোনাল AI অ্যাসিস্ট্যান্ট ও ভিডিও মেকার")
 
-# নিরাপদ API Base URL (যাতে কোনো ফিল্টার লিংক নষ্ট করতে না পারে)
-GEMINI_BASE = "https://" + "googleapis.com" + "/v1beta/models/"
+# গুগলের সম্পূর্ণ ও সঠিক অফিশিয়াল API ঠিকানা
+GEMINI_BASE = "https://" + "generativelanguage." + "googleapis.com"
 
-# সরাসরি স্ক্রিনে API Key ইনপুট (অথবা Streamlit Secrets থেকে অটো-লোড)
 saved_key = st.secrets.get("GEMINI_API_KEY", "").strip() if "GEMINI_API_KEY" in st.secrets else ""
 user_key = st.text_input("🔑 আপনার Google Gemini API Key দিন (AIzaSy... অথবা AQ...)", value=saved_key, type="password").strip()
 
@@ -20,7 +18,6 @@ def ask_gemini(prompt):
     if not user_key:
         raise Exception("উপরে আপনার Google API Key টি পেস্ট করুন!")
     
-    # পরপর দুটি স্থিতিশীল মডেল চেষ্টা করবে যাতে কখনোই ফেল না করে
     models = ["gemini-2.5-flash", "gemini-2.0-flash"]
     last_error = ""
     
@@ -32,11 +29,17 @@ def ask_gemini(prompt):
         }
         try:
             res = requests.post(url, headers=headers, json=payload, timeout=45)
-            if res.status_code == 200:
+            if res.status_code == 200 and res.text.strip():
                 data = res.json()
                 return data["candidates"][0]["content"]["parts"][0]["text"]
             else:
-                err_msg = res.json().get("error", {}).get("message", res.text)
+                if res.text.strip():
+                    try:
+                        err_msg = res.json().get("error", {}).get("message", res.text)
+                    except Exception:
+                        err_msg = res.text[:200]
+                else:
+                    err_msg = "সার্ভার থেকে খালি রেসপন্স এসেছে (Empty Response)"
                 last_error = f"Google Error ({res.status_code}): {err_msg}"
         except Exception as e:
             last_error = str(e)
@@ -51,14 +54,12 @@ def create_video_slide(scene_num, filename):
     colors = [(15, 23, 42), (30, 58, 138), (17, 94, 89), (88, 28, 135)]
     img = Image.new("RGB", (1280, 720), color=colors[scene_num % len(colors)])
     draw = ImageDraw.Draw(img)
-    # সুন্দর বর্ডার ও সিন নম্বর
     draw.rectangle([40, 40, 1240, 680], outline=(255, 255, 255), width=4)
     draw.text((550, 340), f"LITON AI  |  SCENE {scene_num + 1}", fill=(255, 255, 255))
     img.save(filename)
 
 tab1, tab2, tab3 = st.tabs(["🤖 সব কাজের AI Agent", "🎬 Text to Video", "🎙️ Text to Voice (ফ্রি)"])
 
-# ট্যাব ১: সব কাজের AI Agent
 with tab1:
     st.subheader("আপনার যা প্রয়োজন তা লিখুন (বাংলা বা ইংরেজি)")
     user_task = st.text_area("কাজের নির্দেশ দিন (যেমন: ইমেইল লেখা, কোডিং, সাধারণ জ্ঞান বা যেকোনো প্রশ্ন)", height=120)
@@ -74,7 +75,6 @@ with tab1:
             except Exception as e:
                 st.error(str(e))
 
-# ট্যাব ২: Text to Video
 with tab2:
     st.subheader("টেক্সট থেকে অটোমেটিক স্ক্রিপ্ট ও ভয়েস ভিডিও তৈরি")
     topic = st.text_input("ভিডিওর বিষয় লিখুন", placeholder="যেমন: সফল হওয়ার ৩টি উপায়")
@@ -117,7 +117,6 @@ with tab2:
             except Exception as e:
                 st.error(str(e))
 
-# ট্যাব ৩: Text to Voice (সম্পূর্ণ API Key ছাড়াই চলে)
 with tab3:
     st.subheader("যেকোনো লেখা থেকে মানুষের কণ্ঠে অডিও তৈরি (API Key ছাড়াই চলবে)")
     tts_text = st.text_area("যে লেখাটি অডিও করতে চান তা লিখুন", height=120)
