@@ -3,122 +3,104 @@ import requests
 import edge_tts
 import asyncio
 import textwrap
+import re
 from io import BytesIO
 from PIL import Image, ImageDraw
+
+if not hasattr(Image, "ANTIALIAS"):
+    Image.ANTIALIAS = Image.LANCZOS
+
 from moviepy.editor import ImageClip, VideoFileClip, AudioFileClip, concatenate_videoclips
 
-st.set_page_config(page_title="Liton AI - No-Key Cinematic Video", page_icon="🎬", layout="wide")
-st.title("🎬 Liton AI - কোনো API Key ছাড়াই সিনেম্যাটিক ও রিয়েলিস্টিক ভিডিও মেকার")
+st.set_page_config(page_title="Liton AI - Prompt to Video", page_icon="🎬", layout="centered")
+st.title("🎬 Liton AI - সিনেম্যাটিক ভিডিও মেকার")
 
 WIKI_API = "https://" + "commons." + "wikimedia.org/w/api.php"
 WP_EN_API = "https://" + "en." + "wikipedia.org/w/api.php"
 WP_BN_API = "https://" + "bn." + "wikipedia.org/w/api.php"
-HEADERS = {"User-Agent": "LitonAINoKeyVideoMaker/1.0 (https://streamlit.io)"}
+HEADERS = {"User-Agent": "LitonAIPromptVideo/1.0 (https://streamlit.io)"}
 
-# ১. কোনো API Key ছাড়াই বিষয় অনুযায়ী তথ্য ও স্ক্রিপ্ট তৈরি
-def get_free_script(topic, is_bengali):
+# বাংলা বা ইংরেজি প্রম্পট স্বয়ংক্রিয়ভাবে শনাক্ত করে স্ক্রিপ্ট ও ইংরেজি ভিজ্যুয়াল কীওয়ার্ড বের করা
+def analyze_prompt_and_script(prompt):
+    is_bengali = bool(re.search(r"[\u0980-\u09FF]", prompt))
+    voice = "bn-BD-NabanitaNeural" if is_bengali else "en-US-AriaNeural"
     api_url = WP_BN_API if is_bengali else WP_EN_API
+    english_keyword = prompt
+
+    # বাংলা প্রম্পট হলে উইকিপিডিয়া ল্যাঙ্গুয়েজ লিংক থেকে অটোমেটিক ইংরেজি শব্দ বের করা (যাতে আসল ভিডিও পাওয়া যায়)
     try:
-        params = {
-            "action": "query",
-            "list": "search",
-            "srsearch": topic,
-            "format": "json",
-            "srlimit": 1
-        }
-        r = requests.get(api_url, params=params, headers=HEADERS, timeout=15).json()
+        r = requests.get(api_url, params={"action": "query", "list": "search", "srsearch": prompt, "format": "json", "srlimit": 1}, headers=HEADERS, timeout=15).json()
         search_res = r.get("query", {}).get("search", [])
         if search_res:
             title = search_res[0]["title"]
-            ext_params = {
-                "action": "query",
-                "prop": "extracts",
-                "exintro": True,
-                "explaintext": True,
-                "titles": title,
-                "format": "json"
-            }
-            ext_r = requests.get(api_url, params=ext_params, headers=HEADERS, timeout=15).json()
-            pages = ext_r.get("query", {}).get("pages", {})
-            for _, p in pages.items():
+            if is_bengali:
+                ll_r = requests.get(WP_BN_API, params={"action": "query", "prop": "langlinks", "lllang": "en", "titles": title, "format": "json"}, headers=HEADERS, timeout=15).json()
+                for _, p in ll_r.get("query", {}).get("pages", {}).items():
+                    if "langlinks" in p:
+                        english_keyword = p["langlinks"][0]["*"]
+
+            ext_r = requests.get(api_url, params={"action": "query", "prop": "extracts", "exintro": True, "explaintext": True, "titles": title, "format": "json"}, headers=HEADERS, timeout=15).json()
+            for _, p in ext_r.get("query", {}).get("pages", {}).items():
                 text = p.get("extract", "")
                 if text:
                     delimiter = "।" if is_bengali else "."
-                    raw_sentences = [s.strip() + delimiter for s in text.split(delimiter) if len(s.strip()) > 15]
-                    if len(raw_sentences) >= 2:
-                        return raw_sentences[:3]
+                    sentences = [s.strip() + delimiter for s in text.split(delimiter) if len(s.strip()) > 15]
+                    if len(sentences) >= 2:
+                        return sentences[:3], english_keyword, voice
     except Exception:
         pass
 
-    # ব্যাকআপ স্ক্রিপ্ট (যদি উইকিপিডিয়ায় সরাসরি না পাওয়া যায়)
     if is_bengali:
-        return [
-            f"আজ আমরা জানব {topic} সম্পর্কে কিছু অজানা ও চমৎকার তথ্য।",
-            f"বর্তমান সময়ে {topic} নিয়ে মানুষের আগ্রহ দিন দিন বেড়েই চলেছে।",
-            f"সঠিক জ্ঞান ও ধারণার মাধ্যমে আমরা {topic} বিষয়টি আরও গভীরভাবে বুঝতে পারি।"
+        fallback_script = [
+            f"আজ আমরা জানব {prompt} সম্পর্কে কিছু গুরুত্বপূর্ণ ও অজানা তথ্য।",
+            f"বর্তমান সময়ে {prompt} নিয়ে মানুষের কৌতূহল দিন দিন বেড়েই চলেছে।",
+            f"সঠিক জ্ঞান ও ধারণার মাধ্যমে আমরা {prompt} বিষয়টি আরও ভালোভাবে বুঝতে পারি।"
         ]
     else:
-        return [
-            f"Today we explore fascinating facts about {topic}.",
-            f"Around the world, {topic} continues to inspire curiosity and discovery.",
-            f"Understanding {topic} opens up a whole new perspective on our world."
+        fallback_script = [
+            f"Today we explore fascinating facts about {prompt}.",
+            f"Around the world, {prompt} continues to inspire curiosity and discovery.",
+            f"Understanding {prompt} opens up a whole new perspective on our world."
         ]
+    return fallback_script, english_keyword, voice
 
-# ২. কোনো API Key ছাড়াই আসল চলমান ভিডিও ফুটেজ বা সিনেম্যাটিক মোশন ক্লিপ তৈরি
-def get_nokey_cinematic_clip(search_keyword, duration, scene_num):
-    # ধাপ ক: Wikimedia Commons থেকে আসল চলমান ভিডিও ফাইল খোঁজা (কোনো Key ছাড়াই)
+# আসল চলমান ভিডিও ফুটেজ বা সিনেম্যাটিক মোশন ক্লিপ তৈরি
+def get_cinematic_clip(search_keyword, duration, scene_num):
     try:
         params = {
-            "action": "query",
-            "generator": "search",
+            "action": "query", "generator": "search",
             "gsrsearch": f"filetype:video {search_keyword}",
-            "gsrnamespace": 6,
-            "gsrlimit": 5,
-            "prop": "imageinfo",
-            "iiprop": "url|size",
-            "format": "json"
+            "gsrnamespace": 6, "gsrlimit": 5,
+            "prop": "imageinfo", "iiprop": "url|size", "format": "json"
         }
         res = requests.get(WIKI_API, params=params, headers=HEADERS, timeout=20).json()
-        pages = res.get("query", {}).get("pages", {})
-        for _, p_data in pages.items():
+        for _, p_data in res.get("query", {}).get("pages", {}).items():
             info = p_data.get("imageinfo", [{}])[0]
             vid_url = info.get("url", "")
-            size_bytes = info.get("size", 0)
-            # দ্রুত ডাউনলোডের জন্য ১৫ মেগাবাইটের নিচের আসল ভিডিও নেওয়া হবে
-            if vid_url and size_bytes < 15_000_000 and (vid_url.endswith(".webm") or vid_url.endswith(".mp4")):
+            if vid_url and info.get("size", 0) < 15_000_000 and (vid_url.endswith(".webm") or vid_url.endswith(".mp4")):
                 v_r = requests.get(vid_url, headers=HEADERS, timeout=30)
                 if v_r.status_code == 200:
-                    raw_path = f"nokey_vid_{scene_num}.webm"
+                    raw_path = f"vid_{scene_num}.webm"
                     with open(raw_path, "wb") as f:
                         f.write(v_r.content)
                     clip = VideoFileClip(raw_path).without_audio()
-                    if clip.duration < duration:
-                        clip = clip.loop(duration=duration)
-                    else:
-                        clip = clip.subclip(0, duration)
-                    return clip.resize((854, 480)), "Real Moving Video (No-Key)"
+                    clip = clip.loop(duration=duration) if clip.duration < duration else clip.subclip(0, duration)
+                    return clip.resize((854, 480))
     except Exception:
         pass
 
-    # ধাপ খ: ভিডিও ফাইল না পাওয়া গেলে আসল ফটোগ্রাফ ডাউনলোড করে সিনেম্যাটিক জুম মোশন দেওয়া
-    img_path = f"nokey_img_{scene_num}.jpg"
+    img_path = f"img_{scene_num}.jpg"
     got_img = False
     try:
         params_img = {
-            "action": "query",
-            "generator": "search",
+            "action": "query", "generator": "search",
             "gsrsearch": f"filetype:bitmap {search_keyword}",
-            "gsrnamespace": 6,
-            "gsrlimit": 5,
-            "prop": "imageinfo",
-            "iiprop": "url",
-            "iiurlwidth": 854,
-            "format": "json"
+            "gsrnamespace": 6, "gsrlimit": 5,
+            "prop": "imageinfo", "iiprop": "url", "iiurlwidth": 854, "format": "json"
         }
         res_i = requests.get(WIKI_API, params=params_img, headers=HEADERS, timeout=20).json()
-        pages_i = res_i.get("query", {}).get("pages", {})
         idx = 0
-        for _, p_data in pages_i.items():
+        for _, p_data in res_i.get("query", {}).get("pages", {}).items():
             t_url = p_data.get("imageinfo", [{}])[0].get("thumburl", "")
             if t_url and not t_url.lower().endswith(".svg"):
                 if idx == scene_num or not got_img:
@@ -141,71 +123,38 @@ def get_nokey_cinematic_clip(search_keyword, duration, scene_num):
         img.save(img_path)
 
     base_clip = ImageClip(img_path).set_duration(duration)
-    moving_clip = base_clip.resize(lambda t: 1 + 0.05 * t)
-    return moving_clip, "Cinematic Motion Visual"
+    return base_clip.resize(lambda t: 1 + 0.05 * t)
 
 async def generate_audio(text, voice, output_file):
     communicate = edge_tts.Communicate(text, voice)
     await communicate.save(output_file)
 
-tab1, tab2 = st.tabs(["🎬 Key ছাড়াই সিনেম্যাটিক ভিডিও", "🎙️ ফ্রি ভয়েস জেনারেটর"])
+# শুধু একটি প্রম্পট বক্স এবং একটি বাটন
+prompt = st.text_area("আপনার ভিডিওর প্রম্পট লিখুন (বাংলা বা ইংরেজি)", placeholder="যেমন: বাঘ, মহাকাশ, তাজমহল, অথবা Ocean waves", height=110)
 
-with tab1:
-    st.subheader("কোনো API Key ছাড়াই আসল ভিডিও ফুটেজ ও ভয়েস দিয়ে ভিডিও তৈরি করুন")
-    topic = st.text_input("ভিডিওর বিষয় লিখুন (বাংলা বা ইংরেজি)", placeholder="যেমন: মহাকাশ ও চাঁদ, বা বাঘ, বা পদ্মা সেতু")
-    english_visual_hint = st.text_input("ভিজ্যুয়ালের জন্য ২ শব্দের ইংরেজি কীওয়ার্ড দিন (আসল ভিডিও খুঁজতে)", placeholder="যেমন: space rocket, tiger forest, ocean waves")
-    v_lang = st.selectbox("ভয়েস ভাষা বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"])
+if st.button("🚀 ভিডিও তৈরি করুন", use_container_width=True):
+    if not prompt.strip():
+        st.error("দয়া করে প্রম্পট বক্সে কিছু লিখুন!")
+    else:
+        try:
+            with st.spinner("ভিডিও তৈরি হচ্ছে, অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করুন..."):
+                sentences, eng_kw, voice_code = analyze_prompt_and_script(prompt.strip())
+                clips = []
+                for i, sentence in enumerate(sentences):
+                    audio_path = f"v_{i}.mp3"
+                    asyncio.run(generate_audio(sentence, voice_code, audio_path))
+                    a_clip = AudioFileClip(audio_path)
 
-    if st.button("🚀 ভিডিও তৈরি করুন (কোনো Key লাগবে না)", key="btn_nokey_vid"):
-        if not topic:
-            st.error("দয়া করে ভিডিওর বিষয় লিখুন!")
-        else:
-            try:
-                is_bn = "bn-BD" in v_lang
-                search_kw = english_visual_hint.strip() if english_visual_hint.strip() else topic
+                    v_clip = get_cinematic_clip(eng_kw, a_clip.duration, i).set_audio(a_clip)
+                    clips.append(v_clip)
 
-                with st.spinner("১/৩: বিষয় অনুযায়ী স্ক্রিপ্ট তৈরি হচ্ছে..."):
-                    sentences = get_free_script(topic, is_bn)
-                    st.info("**তৈরি হওয়া স্ক্রিপ্ট:**\n\n" + "\n\n".join(sentences))
+                final_video = concatenate_videoclips(clips, method="compose")
+                out_file = "liton_cinematic_video.mp4"
+                final_video.write_videofile(out_file, fps=20, codec="libx264", audio_codec="aac", preset="ultrafast", logger=None)
 
-                with st.spinner("২/৩: আসল চলমান ভিডিও ফুটেজ ও ভয়েস যুক্ত হচ্ছে..."):
-                    voice_code = v_lang.split(" ")[0]
-                    clips = []
-                    for i, sentence in enumerate(sentences):
-                        audio_path = f"nk_voice_{i}.mp3"
-                        asyncio.run(generate_audio(sentence, voice_code, audio_path))
-                        a_clip = AudioFileClip(audio_path)
-
-                        v_clip, source_used = get_nokey_cinematic_clip(search_kw, a_clip.duration, i)
-                        v_clip = v_clip.set_audio(a_clip)
-                        clips.append(v_clip)
-                        st.write(f"✅ **সিন {i+1} ({source_used}):** {sentence}")
-
-                with st.spinner("৩/৩: ফাইনাল সিনেম্যাটিক ভিডিও রেন্ডার হচ্ছে..."):
-                    final_video = concatenate_videoclips(clips, method="compose")
-                    out_file = "liton_nokey_cinematic.mp4"
-                    final_video.write_videofile(out_file, fps=20, codec="libx264", audio_codec="aac", preset="ultrafast", logger=None)
-                    
-                    st.success("কোনো API Key ছাড়াই আপনার সিনেম্যাটিক ভিডিও তৈরি সম্পন্ন!")
-                    st.video(out_file)
-                    with open(out_file, "rb") as f:
-                        st.download_button("📥 ভিডিও ডাউনলোড করুন", f, file_name="liton_cinematic_video.mp4")
-            except Exception as e:
-                st.error(f"সমস্যা হয়েছে: {e}")
-
-with tab2:
-    st.subheader("যেকোনো লেখা থেকে মানুষের কণ্ঠে অডিও তৈরি")
-    tts_text = st.text_area("যে লেখাটি অডিও করতে চান তা লিখুন", height=110)
-    tts_voice = st.selectbox("কণ্ঠ বেছে নিন", ["bn-BD-NabanitaNeural (বাংলা নারী)", "bn-BD-PradeepNeural (বাংলা পুরুষ)", "en-US-AriaNeural (English)"], key="tts_nk")
-    if st.button("ভয়েস তৈরি করুন", key="btn_nk_tts"):
-        if not tts_text:
-            st.error("দয়া করে কিছু লিখুন!")
-        else:
-            try:
-                with st.spinner("অডিও তৈরি হচ্ছে..."):
-                    asyncio.run(generate_audio(tts_text, tts_voice.split(" ")[0], "speech.mp3"))
-                    st.audio("speech.mp3")
-                    with open("speech.mp3", "rb") as f:
-                        st.download_button("অডিও ডাউনলোড করুন", f, file_name="liton_ai_voice.mp3")
-            except Exception as e:
-                st.error(f"সমস্যা হয়েছে: {e}")
+            st.success("আপনার সিনেম্যাটিক ভিডিও তৈরি হয়ে গেছে!")
+            st.video(out_file)
+            with open(out_file, "rb") as f:
+                st.download_button("📥 ভিডিও ডাউনলোড করুন", f, file_name="liton_cinematic_video.mp4", use_container_width=True)
+        except Exception as e:
+            st.error(f"সমস্যা হয়েছে: {e}")
